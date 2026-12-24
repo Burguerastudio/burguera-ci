@@ -135,9 +135,9 @@ on:
         type: string
         default: ""
       playwright-browsers:
-        description: Navegadores que instalar. Vacío, todos los de Playwright.
+        description: Navegadores que instalar (chromium, firefox, webkit), separados por espacios o comas.
         type: string
-        default: ""
+        default: chromium
       allow-missing-playwright:
         description: Avisar, en vez de fallar, si no hay configuración de Playwright.
         type: boolean
@@ -287,12 +287,17 @@ jobs:
 
       - name: Navegadores
         if: ${{ steps.config.outputs.hay == 'true' }}
+        timeout-minutes: 15
         working-directory: ${{ inputs.working-directory }}
         env:
           EXEC: ${{ steps.web.outputs.exec-prefix }}
           NAVEGADORES: ${{ inputs.playwright-browsers }}
         run: |
-          read -r -a orden <<< "$EXEC playwright install --with-deps ${NAVEGADORES//,/ }"
+          # Chromium funciona en ubuntu-latest sin paquetes extra. Los de apt solo hacen falta para el
+          # resto, y dependen de un espejo de Ubuntu que a veces tarda muchos minutos.
+          deps="--with-deps"
+          if [ "$NAVEGADORES" = "chromium" ]; then deps=""; fi
+          read -r -a orden <<< "$EXEC playwright install $deps ${NAVEGADORES//,/ }"
           "${orden[@]}"
 
       - name: Playwright

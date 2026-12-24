@@ -133,7 +133,7 @@ Secretos opcionales: `VERCEL_AUTOMATION_BYPASS_SECRET` y `BUILD_ENV`.
 | `max-tbt-ms` | number | `300` | TBT máximo en milisegundos (equivalente de laboratorio de INP). |
 | `run-e2e` | boolean | `true` | Ejecutar los tests de Playwright. |
 | `playwright-args` | string | vacío | Argumentos extra para playwright test. |
-| `playwright-browsers` | string | vacío | Navegadores que instalar. Vacío, todos los de Playwright. |
+| `playwright-browsers` | string | `chromium` | Navegadores que instalar (chromium, firefox, webkit), separados por espacios o comas. |
 | `allow-missing-playwright` | boolean | `false` | Avisar, en vez de fallar, si no hay configuración de Playwright. |
 
 Qué URL se prueba, por este orden:
@@ -147,6 +147,7 @@ Detalles que conviene saber:
 - **robots.txt** que bloquea toda la web es un error en producción y en local, y un aviso en una preview.
 - **Lighthouse** compara la mediana de varias pasadas. En las previews omite `is-crawlable`, porque Vercel las marca como noindex. INP solo se mide con usuarios reales, así que en CI se usa TBT. Los informes se guardan como artefacto y no se publican.
 - **Sin configuración de Playwright, el check falla.** Mientras se escriben los tests, `allow-missing-playwright: true` lo deja en aviso.
+- **Navegadores:** solo Chromium por defecto. Si la configuración de Playwright usa Firefox o WebKit, añádelos en `playwright-browsers`; tardará más, porque necesitan paquetes del sistema.
 - **`run-e2e: false`** omite el job, y GitHub da por bueno un check omitido.
 
 La configuración de Playwright debe leer la URL del entorno:
