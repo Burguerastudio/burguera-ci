@@ -1,0 +1,61 @@
+# Prueba los workflows reutilizables de este repo contra examples/web-minima.
+name: self-test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: read
+
+concurrency:
+  group: self-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Tests de los scripts
+        run: node --test tests/*.test.mjs
+      - name: Sintaxis de shell
+        run: shellcheck scripts/*.sh templates/*.sh
+      - name: Sintaxis de los workflows
+        env:
+          SUMA: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "$SUMA  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check --quiet
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+          cp templates/caller-*.yml .github/workflows/
+          "$RUNNER_TEMP/actionlint" -color .github/workflows/caller-*.yml
+
+  ci:
+    uses: ./.github/workflows/ci-common.yml
+    with:
+      working-directory: examples/web-minima
+
+  web:
+    uses: ./.github/workflows/ci-web.yml
+    with:
+      working-directory: examples/web-minima
+      wait-for-vercel: false
+      seo-paths: "/ /contacto-legal"
+      lighthouse-runs: 1
+      playwright-browsers: chromium
+
+  db:
+    uses: ./.github/workflows/ci-db.yml
+    with:
+      working-directory: examples/web-minima

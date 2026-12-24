@@ -1,0 +1,24 @@
+# Copiar en .github/workflows/ci.yml de una app con base de datos.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  deployments: read # para esperar a la preview de Vercel
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  ci:
+    uses: Burguerastudio/burguera-ci/.github/workflows/ci-common.yml@main
+  db:
+    uses: Burguerastudio/burguera-ci/.github/workflows/ci-db.yml@main
+  web: # quitar si la app no tiene interfaz web
+    uses: Burguerastudio/burguera-ci/.github/workflows/ci-web.yml@main
+    with:
+      run-seo: false # app privada: sin sitemap ni canonical
+      link-check: false
+    secrets:
+      VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}

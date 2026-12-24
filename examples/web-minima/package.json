@@ -1,0 +1,12 @@
+{
+  "name": "web-minima",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc && cp -r sitio/. dist/"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "typescript": "^5.9.0"
+  }
+}
