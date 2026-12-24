@@ -1,0 +1,323 @@
+# Puertas para webs (Next.js, Astro, Vite): SEO básico, enlaces, Lighthouse y tests E2E de Playwright.
+# Se llama así:  uses: Burguerastudio/burguera-ci/.github/workflows/ci-web.yml@main
+# El job llamador debe conceder "contents: read" y "deployments: read".
+name: ci-web
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Versión de Node (Lighthouse CI pide 22.19 o superior).
+        type: string
+        default: "22"
+      package-manager:
+        description: auto (según lockfile), npm, pnpm, yarn o bun.
+        type: string
+        default: auto
+      working-directory:
+        description: Carpeta del proyecto.
+        type: string
+        default: "."
+      install-command:
+        description: Sustituye a la instalación con lockfile congelado.
+        type: string
+        default: ""
+      preview_url:
+        description: URL ya desplegada que se prueba. Tiene prioridad sobre todo lo demás.
+        type: string
+        default: ""
+      wait-for-vercel:
+        description: Esperar al deployment de Vercel del commit. Si es false, se prueba el build local.
+        type: boolean
+        default: true
+      wait-timeout-minutes:
+        description: Espera máxima al deployment de Vercel.
+        type: number
+        default: 15
+      vercel-project:
+        description: Nombre del proyecto de Vercel, solo si el repo tiene varios.
+        type: string
+        default: ""
+      build-command:
+        description: Build local. Vacío, el script build.
+        type: string
+        default: ""
+      start-command:
+        description: Comando que sirve el build local (recibe PORT). Vacío, se detecta.
+        type: string
+        default: ""
+      output-dir:
+        description: Carpeta de un build estático. Vacío, detecta dist, out o build.
+        type: string
+        default: ""
+      port:
+        description: Puerto del servidor local.
+        type: number
+        default: 4173
+      run-seo:
+        description: Revisar robots.txt, sitemap y canonical.
+        type: boolean
+        default: true
+      seo-paths:
+        description: Páginas en las que se exige canonical, separadas por espacios o comas.
+        type: string
+        default: "/"
+      allow-robots-block:
+        description: Permitir que robots.txt bloquee toda la web.
+        type: boolean
+        default: false
+      require-sitemap:
+        description: Exigir que haya sitemap.
+        type: boolean
+        default: true
+      link-check:
+        description: Buscar enlaces rotos.
+        type: boolean
+        default: true
+      link-exclude:
+        description: Expresiones regulares de URL que no se revisan, separadas por espacios.
+        type: string
+        default: ""
+      link-max-pages:
+        description: Máximo de páginas del sitemap en las que se revisan enlaces.
+        type: number
+        default: 30
+      run-lighthouse:
+        description: Ejecutar Lighthouse CI.
+        type: boolean
+        default: true
+      lighthouse-urls:
+        description: Rutas que mide Lighthouse, separadas por espacios o comas.
+        type: string
+        default: "/"
+      lighthouse-config:
+        description: Configuración propia de Lighthouse CI. Sustituye a todos los umbrales.
+        type: string
+        default: ""
+      lighthouse-runs:
+        description: Pasadas por URL; se compara la mediana.
+        type: number
+        default: 3
+      min-performance:
+        description: Nota mínima de rendimiento (0 a 100).
+        type: number
+        default: 80
+      min-accessibility:
+        description: Nota mínima de accesibilidad.
+        type: number
+        default: 90
+      min-best-practices:
+        description: Nota mínima de buenas prácticas.
+        type: number
+        default: 90
+      min-seo:
+        description: Nota mínima de SEO.
+        type: number
+        default: 90
+      max-lcp-ms:
+        description: LCP máximo en milisegundos.
+        type: number
+        default: 2500
+      max-cls:
+        description: CLS máximo.
+        type: number
+        default: 0.1
+      max-tbt-ms:
+        description: TBT máximo en milisegundos (equivalente de laboratorio de INP).
+        type: number
+        default: 300
+      run-e2e:
+        description: Ejecutar los tests de Playwright.
+        type: boolean
+        default: true
+      playwright-args:
+        description: Argumentos extra para playwright test.
+        type: string
+        default: ""
+      playwright-browsers:
+        description: Navegadores que instalar. Vacío, todos los de Playwright.
+        type: string
+        default: ""
+      allow-missing-playwright:
+        description: Avisar, en vez de fallar, si no hay configuración de Playwright.
+        type: boolean
+        default: false
+    secrets:
+      VERCEL_AUTOMATION_BYPASS_SECRET:
+        description: Protection Bypass for Automation, solo si la preview está protegida.
+        required: false
+      BUILD_ENV:
+        description: Variables para el build local, en formato .env. Opcional.
+        required: false
+
+permissions:
+  contents: read
+  deployments: read
+
+jobs:
+  web-seo-and-links:
+    name: web-seo-and-links
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SEO_REPORT: ${{ github.workspace }}/../seo.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Preparar web
+        id: web
+        uses: $/.github/actions/preparar-web
+        with:
+          preview-url: ${{ inputs.preview_url }}
+          wait-for-vercel: ${{ inputs.wait-for-vercel }}
+          wait-timeout-minutes: ${{ inputs.wait-timeout-minutes }}
+          vercel-project: ${{ inputs.vercel-project }}
+          vercel-bypass: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          working-directory: ${{ inputs.working-directory }}
+          node-version: ${{ inputs.node-version }}
+          package-manager: ${{ inputs.package-manager }}
+          install-command: ${{ inputs.install-command }}
+          build-command: ${{ inputs.build-command }}
+          build-env: ${{ secrets.BUILD_ENV }}
+          start-command: ${{ inputs.start-command }}
+          output-dir: ${{ inputs.output-dir }}
+          port: ${{ inputs.port }}
+
+      - name: robots, sitemap y canonical
+        if: ${{ inputs.run-seo }}
+        env:
+          BASE_URL: ${{ steps.web.outputs.url }}
+          ENVIRONMENT: ${{ steps.web.outputs.environment }}
+          SEO_PATHS: ${{ inputs.seo-paths }}
+          ALLOW_ROBOTS_BLOCK: ${{ inputs.allow-robots-block }}
+          REQUIRE_SITEMAP: ${{ inputs.require-sitemap }}
+          MAX_PAGES: ${{ inputs.link-max-pages }}
+          VERCEL_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: node "$BURGUERA_SCRIPTS/check-seo.mjs"
+
+      - name: Enlaces rotos
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && inputs.link-check }}
+        env:
+          BASE_URL: ${{ steps.web.outputs.url }}
+          LINK_EXCLUDE: ${{ inputs.link-exclude }}
+          VERCEL_BYPASS: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+        run: |
+          bash "$BURGUERA_SCRIPTS/install-tool.sh" lychee "$RUNNER_TEMP/bin"
+          PATH="$RUNNER_TEMP/bin:$PATH" node "$BURGUERA_SCRIPTS/run-links.mjs"
+
+      - name: Lighthouse
+        id: lighthouse
+        if: ${{ !cancelled() && steps.web.outcome == 'success' && inputs.run-lighthouse }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          BASE_URL: ${{ steps.web.outputs.url }}
+          ENVIRONMENT: ${{ steps.web.outputs.environment }}
+          VERCEL_STORAGE_STATE: ${{ steps.web.outputs.storage-state }}
+          LIGHTHOUSE_PATHS: ${{ inputs.lighthouse-urls }}
+          LIGHTHOUSE_CONFIG: ${{ inputs.lighthouse-config }}
+          RUNS: ${{ inputs.lighthouse-runs }}
+          MIN_PERFORMANCE: ${{ inputs.min-performance }}
+          MIN_ACCESSIBILITY: ${{ inputs.min-accessibility }}
+          MIN_BEST_PRACTICES: ${{ inputs.min-best-practices }}
+          MIN_SEO: ${{ inputs.min-seo }}
+          MAX_LCP_MS: ${{ inputs.max-lcp-ms }}
+          MAX_CLS: ${{ inputs.max-cls }}
+          MAX_TBT_MS: ${{ inputs.max-tbt-ms }}
+        run: node "$BURGUERA_SCRIPTS/run-lighthouse.mjs"
+
+      - name: Guardar informe de Lighthouse
+        if: ${{ !cancelled() && steps.lighthouse.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse
+          path: ${{ runner.temp }}/lighthouse
+          if-no-files-found: ignore
+          retention-days: 14
+
+  e2e-playwright:
+    name: e2e-playwright
+    if: ${{ inputs.run-e2e }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Preparar web
+        id: web
+        uses: $/.github/actions/preparar-web
+        with:
+          preview-url: ${{ inputs.preview_url }}
+          wait-for-vercel: ${{ inputs.wait-for-vercel }}
+          wait-timeout-minutes: ${{ inputs.wait-timeout-minutes }}
+          vercel-project: ${{ inputs.vercel-project }}
+          vercel-bypass: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          working-directory: ${{ inputs.working-directory }}
+          node-version: ${{ inputs.node-version }}
+          package-manager: ${{ inputs.package-manager }}
+          install: "true"
+          install-command: ${{ inputs.install-command }}
+          build-command: ${{ inputs.build-command }}
+          build-env: ${{ secrets.BUILD_ENV }}
+          start-command: ${{ inputs.start-command }}
+          output-dir: ${{ inputs.output-dir }}
+          port: ${{ inputs.port }}
+
+      - name: Buscar configuración de Playwright
+        id: config
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          ARGS: ${{ inputs.playwright-args }}
+          PERMITIR: ${{ inputs.allow-missing-playwright }}
+        run: |
+          config="$(find . -maxdepth 1 -name 'playwright.config.*' | head -n 1)"
+          if [ -z "$config" ] && [[ ! " $ARGS" =~ \ (-c|--config)[\ =] ]]; then
+            mensaje="No hay playwright.config.* en el directorio de trabajo: toda web necesita tests E2E."
+            if [ "$PERMITIR" != "true" ]; then echo "::error::$mensaje"; exit 1; fi
+            echo "::warning::$mensaje Se permite por allow-missing-playwright."
+            exit 0
+          fi
+          echo "hay=true" >> "$GITHUB_OUTPUT"
+          if [ -n "$config" ] && ! grep -Eq '(PLAYWRIGHT_)?BASE_URL' "$config"; then
+            echo "::warning file=$config::La configuración no lee PLAYWRIGHT_BASE_URL: los tests podrían no estar probando la preview."
+          fi
+
+      - name: Navegadores
+        if: ${{ steps.config.outputs.hay == 'true' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          EXEC: ${{ steps.web.outputs.exec-prefix }}
+          NAVEGADORES: ${{ inputs.playwright-browsers }}
+        run: |
+          read -r -a orden <<< "$EXEC playwright install --with-deps ${NAVEGADORES//,/ }"
+          "${orden[@]}"
+
+      - name: Playwright
+        if: ${{ steps.config.outputs.hay == 'true' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CI: "true"
+          EXEC: ${{ steps.web.outputs.exec-prefix }}
+          ARGS: ${{ inputs.playwright-args }}
+          PLAYWRIGHT_BASE_URL: ${{ steps.web.outputs.url }}
+          BASE_URL: ${{ steps.web.outputs.url }}
+          PLAYWRIGHT_STORAGE_STATE: ${{ steps.web.outputs.storage-state }}
+          PLAYWRIGHT_HTML_OPEN: never
+        run: |
+          echo "Probando $PLAYWRIGHT_BASE_URL"
+          # playwright-args lo escribe el repo llamador y admite comillas, por eso pasa por la shell.
+          bash -eo pipefail -c "$EXEC playwright test --reporter=list,html $ARGS"
+
+      - name: Guardar informe de Playwright
+        if: ${{ !cancelled() && steps.config.outputs.hay == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            ${{ inputs.working-directory }}/playwright-report
+            ${{ inputs.working-directory }}/test-results
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,0 +1,269 @@
+# Puertas comunes a todos los repos: tipos, lint, complejidad, build, seguridad y duplicación.
+# Se llama así:  uses: Burguerastudio/burguera-ci/.github/workflows/ci-common.yml@main
+# "$/ruta" apunta a este mismo repo en el mismo commit que el workflow, no al repo llamador.
+name: ci-common
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Versión de Node.
+        type: string
+        default: "22"
+      package-manager:
+        description: auto (según lockfile), npm, pnpm, yarn o bun.
+        type: string
+        default: auto
+      working-directory:
+        description: Carpeta del proyecto.
+        type: string
+        default: "."
+      install-command:
+        description: Sustituye a la instalación con lockfile congelado.
+        type: string
+        default: ""
+      typecheck-command:
+        description: Sustituye a la comprobación de tipos detectada.
+        type: string
+        default: ""
+      lint-command:
+        description: Sustituye al script lint.
+        type: string
+        default: ""
+      build-command:
+        description: Sustituye al script build.
+        type: string
+        default: ""
+      run-build:
+        description: Ejecutar el build.
+        type: boolean
+        default: true
+      fail-on-missing-typecheck:
+        description: Fallar (en vez de avisar) si no hay tsconfig ni script de tipos.
+        type: boolean
+        default: false
+      fail-on-missing-lint:
+        description: Fallar (en vez de avisar) si no hay script lint.
+        type: boolean
+        default: false
+      max-complexity:
+        description: Complejidad ciclomática máxima por función.
+        type: number
+        default: 15
+      duplication-threshold:
+        description: Porcentaje máximo de líneas duplicadas.
+        type: number
+        default: 10
+      duplication-paths:
+        description: Carpetas a medir. Vacío, las habituales que existan (src, app, lib...) o toda la carpeta.
+        type: string
+        default: ""
+      duplication-ignore:
+        description: Patrones glob extra a ignorar, separados por comas.
+        type: string
+        default: ""
+      semgrep-configs:
+        description: Packs o archivos de reglas de Semgrep separados por espacios.
+        type: string
+        default: p/owasp-top-ten p/cwe-top-25 p/typescript p/javascript p/secrets
+      semgrep-exclude-rules:
+        description: Reglas de Semgrep que no se aplican. Por defecto, la que exige fijar las actions por SHA (aquí se fijan por versión mayor).
+        type: string
+        default: yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag
+      audit-level:
+        description: Gravedad mínima que bloquea en dependencias (low, moderate, high, critical).
+        type: string
+        default: high
+      audit-omit-dev:
+        description: Auditar solo dependencias de producción.
+        type: boolean
+        default: false
+    secrets:
+      BUILD_ENV:
+        description: Variables para el build, en formato .env. Opcional.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  SEMGREP_VERSION: "1.190.0"
+
+jobs:
+  typecheck-and-lint:
+    name: typecheck-and-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Preparar proyecto
+        id: proyecto
+        uses: $/.github/actions/preparar-proyecto
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          node-version: ${{ inputs.node-version }}
+          package-manager: ${{ inputs.package-manager }}
+          install-command: ${{ inputs.install-command }}
+          typecheck-command: ${{ inputs.typecheck-command }}
+          lint-command: ${{ inputs.lint-command }}
+          build-command: ${{ inputs.build-command }}
+          tools: calidad
+
+      - name: Tipos
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMANDO: ${{ steps.proyecto.outputs.typecheck-command }}
+          OBLIGATORIO: ${{ inputs.fail-on-missing-typecheck }}
+        run: |
+          if [ -z "$COMANDO" ]; then
+            mensaje="Sin comprobación de tipos: no hay tsconfig.json ni script typecheck."
+            if [ "$OBLIGATORIO" = "true" ]; then echo "::error::$mensaje"; exit 1; fi
+            echo "::warning::$mensaje"
+          elif [ "$COMANDO" = "tsc" ]; then
+            node "$BURGUERA_SCRIPTS/typecheck.mjs"
+          else
+            echo "$COMANDO"
+            bash -eo pipefail -c "$COMANDO"
+          fi
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.proyecto.outcome == 'success' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMANDO: ${{ steps.proyecto.outputs.lint-command }}
+          OBLIGATORIO: ${{ inputs.fail-on-missing-lint }}
+        run: |
+          if [ -z "$COMANDO" ]; then
+            mensaje="Sin lint: no hay script lint ni configuración de ESLint o Biome."
+            if [ "$OBLIGATORIO" = "true" ]; then echo "::error::$mensaje"; exit 1; fi
+            echo "::warning::$mensaje"
+          else
+            echo "$COMANDO"
+            bash -eo pipefail -c "$COMANDO"
+          fi
+
+      - name: Complejidad ciclomática
+        if: ${{ !cancelled() && steps.proyecto.outcome == 'success' }}
+        env:
+          CARPETA: ${{ inputs.working-directory }}
+          MAX_COMPLEXITY: ${{ inputs.max-complexity }}
+        run: node "$BURGUERA_SCRIPTS/check-complexity.mjs" "$CARPETA"
+
+      - name: Build
+        if: ${{ !cancelled() && steps.proyecto.outcome == 'success' && inputs.run-build }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMANDO: ${{ steps.proyecto.outputs.build-command }}
+          BURGUERA_ENV: ${{ secrets.BUILD_ENV }}
+        run: |
+          if [ -z "$COMANDO" ]; then
+            echo "::warning::Sin build: no hay script build en package.json."
+          else
+            node "$BURGUERA_SCRIPTS/run-with-env.mjs" "$COMANDO"
+          fi
+
+  security-iso5055:
+    name: security-iso5055
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preparar proyecto (sin instalar)
+        id: proyecto
+        uses: $/.github/actions/preparar-proyecto
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          node-version: ${{ inputs.node-version }}
+          package-manager: ${{ inputs.package-manager }}
+          install: "false"
+
+      - name: Semgrep (CWE y OWASP)
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CONFIGS: ${{ inputs.semgrep-configs }}
+          EXCLUIDAS: ${{ inputs.semgrep-exclude-rules }}
+        run: |
+          pipx install --quiet "semgrep==$SEMGREP_VERSION"
+          read -r -a packs <<< "$(tr '\n,' '  ' <<< "$CONFIGS")"
+          args=()
+          for pack in "${packs[@]}"; do args+=(--config "$pack"); done
+          read -r -a excluidas <<< "$(tr '\n,' '  ' <<< "$EXCLUIDAS")"
+          for regla in "${excluidas[@]}"; do args+=(--exclude-rule "$regla"); done
+          semgrep scan "${args[@]}" --error --metrics=off --disable-version-check .
+
+      - name: Secretos (gitleaks)
+        if: ${{ !cancelled() }}
+        env:
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          bash "$BURGUERA_SCRIPTS/install-tool.sh" gitleaks "$RUNNER_TEMP/bin"
+          gitleaks="$RUNNER_TEMP/bin/gitleaks"
+          estado=0
+          echo "Archivos actuales:"
+          "$gitleaks" dir . --redact --no-banner || estado=1
+          # Además, los commits de este cambio: un secreto añadido y borrado sigue en el historial.
+          base="${BASE_PR:-$ANTES}"
+          if [ -n "$base" ] && git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "Commits del cambio:"
+            "$gitleaks" git . --log-opts="${base}..HEAD" --redact --no-banner || estado=1
+          fi
+          if [ "$estado" -ne 0 ]; then
+            echo "::error::gitleaks ha encontrado posibles secretos. Si son reales, rótalos: borrar el commit no basta."
+          fi
+          exit "$estado"
+
+      - name: Auditoría de dependencias
+        if: ${{ !cancelled() && steps.proyecto.outcome == 'success' }}
+        working-directory: ${{ steps.proyecto.outputs.install-directory }}
+        env:
+          MANAGER: ${{ steps.proyecto.outputs.package-manager }}
+          LOCKFILE: ${{ steps.proyecto.outputs.lockfile }}
+          AUDIT_LEVEL: ${{ inputs.audit-level }}
+          OMIT_DEV: ${{ inputs.audit-omit-dev }}
+        run: |
+          if [ -z "$LOCKFILE" ]; then
+            echo "::warning::Sin lockfile: no hay dependencias que auditar."
+            exit 0
+          fi
+          node "$BURGUERA_SCRIPTS/audit-deps.mjs"
+
+  duplication-check:
+    name: duplication-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/herramientas
+        with:
+          paquete: calidad
+
+      - name: Duplicación (jscpd)
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          UMBRAL: ${{ inputs.duplication-threshold }}
+          RUTAS: ${{ inputs.duplication-paths }}
+          EXTRA: ${{ inputs.duplication-ignore }}
+        run: |
+          read -r -a rutas <<< "$(tr '\n,' '  ' <<< "$RUTAS")"
+          if [ "${#rutas[@]}" -eq 0 ]; then
+            for d in src app pages components lib packages apps; do
+              if [ -d "$d" ]; then rutas+=("$d"); fi
+            done
+          fi
+          if [ "${#rutas[@]}" -eq 0 ]; then rutas=(.); fi
+          ignorar="**/node_modules/**,**/dist/**,**/.next/**,**/build/**,**/out/**,**/coverage/**,**/.astro/**,**/.vercel/**,**/vendor/**,**/public/**,**/generated/**,**/__generated__/**,**/*.min.*,**/*.d.ts,**/*.map,**/package-lock.json,**/pnpm-lock.yaml,**/yarn.lock,**/bun.lock,**/*.svg"
+          if [ -n "$EXTRA" ]; then ignorar="$ignorar,$EXTRA"; fi
+          echo "Se mide: ${rutas[*]} (máximo ${UMBRAL} %)"
+          "$BURGUERA_SCRIPTS/../tools/calidad/node_modules/.bin/jscpd" --threshold "$UMBRAL" --reporters console --ignore "$ignorar" \
+            --format javascript,jsx,typescript,tsx,vue,svelte,astro,css,scss,php,python "${rutas[@]}"

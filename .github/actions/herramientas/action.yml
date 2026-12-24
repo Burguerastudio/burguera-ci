@@ -1,0 +1,20 @@
+name: Herramientas de burguera-ci
+description: Publica en BURGUERA_SCRIPTS la ruta de los scripts, en el mismo commit que el workflow, y opcionalmente instala un paquete de tools/.
+inputs:
+  paquete:
+    description: Carpeta de tools/ que instalar (calidad o web). Vacío, ninguna.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RUTA: ${{ github.action_path }}
+        PAQUETE: ${{ inputs.paquete }}
+      run: |
+        raiz="$(cd "$RUTA/../../.." && pwd)"
+        echo "BURGUERA_SCRIPTS=$raiz/scripts" >> "$GITHUB_ENV"
+        # --ignore-scripts: ninguna de estas herramientas necesita ejecutar código al instalarse.
+        if [ -n "$PAQUETE" ]; then
+          npm ci --prefix "$raiz/tools/$PAQUETE" --ignore-scripts --no-audit --no-fund --loglevel=error
+        fi

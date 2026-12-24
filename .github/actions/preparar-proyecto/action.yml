@@ -1,0 +1,110 @@
+name: Preparar proyecto
+description: Detecta el gestor de paquetes, prepara Node con caché e instala con el lockfile congelado.
+inputs:
+  working-directory:
+    description: Carpeta del proyecto
+    default: "."
+  node-version:
+    description: Versión de Node
+    default: "22"
+  package-manager:
+    description: auto, npm, pnpm, yarn o bun
+    default: auto
+  install:
+    description: Si es false, prepara las herramientas pero no instala
+    default: "true"
+  install-command:
+    description: Comando de instalación propio
+    default: ""
+  typecheck-command:
+    description: Comando de tipos propio
+    default: ""
+  lint-command:
+    description: Comando de lint propio
+    default: ""
+  build-command:
+    description: Comando de build propio
+    default: ""
+  tools:
+    description: Paquete de tools/ que instalar (calidad o web)
+    default: ""
+outputs:
+  package-manager:
+    description: npm, pnpm, yarn, yarn-berry o bun
+    value: ${{ steps.detectar.outputs.package-manager }}
+  lockfile:
+    description: Ruta del lockfile, vacía si no hay
+    value: ${{ steps.detectar.outputs.lockfile }}
+  install-directory:
+    description: Carpeta donde se instala (la del lockfile)
+    value: ${{ steps.detectar.outputs.install-directory }}
+  exec-prefix:
+    description: Prefijo para ejecutar un binario del proyecto
+    value: ${{ steps.detectar.outputs.exec-prefix }}
+  typecheck-command:
+    description: Comando de tipos, o "tsc" si solo hay tsconfig
+    value: ${{ steps.detectar.outputs.typecheck-command }}
+  lint-command:
+    description: Comando de lint
+    value: ${{ steps.detectar.outputs.lint-command }}
+  build-command:
+    description: Comando de build
+    value: ${{ steps.detectar.outputs.build-command }}
+runs:
+  using: composite
+  steps:
+    - uses: $/.github/actions/herramientas
+
+    - name: Detectar proyecto
+      id: detectar
+      shell: bash
+      env:
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        PACKAGE_MANAGER: ${{ inputs.package-manager }}
+        INSTALL_COMMAND: ${{ inputs.install-command }}
+        TYPECHECK_COMMAND: ${{ inputs.typecheck-command }}
+        LINT_COMMAND: ${{ inputs.lint-command }}
+        BUILD_COMMAND: ${{ inputs.build-command }}
+      run: node "$BURGUERA_SCRIPTS/detect-project.mjs"
+
+    - name: pnpm
+      if: steps.detectar.outputs.package-manager == 'pnpm'
+      uses: pnpm/action-setup@v4
+      with:
+        version: ${{ steps.detectar.outputs.pnpm-version }}
+        package_json_file: ${{ steps.detectar.outputs.install-directory }}/package.json
+
+    - name: Bun
+      if: steps.detectar.outputs.package-manager == 'bun'
+      uses: oven-sh/setup-bun@v2
+
+    - name: Yarn moderno
+      if: steps.detectar.outputs.package-manager == 'yarn-berry'
+      shell: bash
+      run: |
+        # Desde Node 25 corepack ya no viene incluido.
+        command -v corepack >/dev/null || npm install --global corepack
+        corepack enable yarn
+
+    - name: Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: ${{ steps.detectar.outputs.cache-manager }}
+        cache-dependency-path: ${{ steps.detectar.outputs.lockfile }}
+
+    - name: Herramientas propias
+      if: inputs.tools != ''
+      uses: $/.github/actions/herramientas
+      with:
+        paquete: ${{ inputs.tools }}
+
+    - name: Instalar dependencias
+      if: inputs.install == 'true' && steps.detectar.outputs.install-command != ''
+      shell: bash
+      working-directory: ${{ steps.detectar.outputs.install-directory }}
+      env:
+        COMANDO: ${{ steps.detectar.outputs.install-command }}
+      run: |
+        echo "$COMANDO"
+        bash -eo pipefail -c "$COMANDO"

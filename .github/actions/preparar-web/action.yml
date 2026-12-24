@@ -1,0 +1,114 @@
+name: Preparar web
+description: Resuelve la URL que se prueba (preview_url, preview de Vercel o build local) y deja el proyecto listo.
+inputs:
+  preview-url:
+    description: URL ya desplegada
+    default: ""
+  wait-for-vercel:
+    description: Esperar al deployment de Vercel del commit
+    default: "true"
+  wait-timeout-minutes:
+    description: Espera máxima
+    default: "15"
+  vercel-project:
+    description: Proyecto de Vercel, si el repo tiene varios
+    default: ""
+  vercel-bypass:
+    description: Secreto de Protection Bypass for Automation
+    default: ""
+  working-directory:
+    description: Carpeta del proyecto
+    default: "."
+  node-version:
+    description: Versión de Node
+    default: "22"
+  package-manager:
+    description: auto, npm, pnpm, yarn o bun
+    default: auto
+  install:
+    description: Instalar dependencias aunque no haga falta build local
+    default: "false"
+  install-command:
+    description: Comando de instalación propio
+    default: ""
+  build-command:
+    description: Comando de build propio
+    default: ""
+  build-env:
+    description: Variables para el build local, en formato .env
+    default: ""
+  start-command:
+    description: Comando que sirve el build
+    default: ""
+  output-dir:
+    description: Carpeta de un build estático
+    default: ""
+  port:
+    description: Puerto del servidor local
+    default: "4173"
+outputs:
+  url:
+    description: URL que se prueba
+    value: ${{ steps.local.outputs.url || steps.remota.outputs.url }}
+  environment:
+    description: preview, production o local
+    value: ${{ steps.remota.outputs.environment }}
+  storage-state:
+    description: Archivo con la cookie de acceso a la preview protegida
+    value: ${{ steps.remota.outputs.storage-state }}
+  exec-prefix:
+    description: Prefijo para ejecutar un binario del proyecto
+    value: ${{ steps.proyecto.outputs.exec-prefix }}
+runs:
+  using: composite
+  steps:
+    - uses: $/.github/actions/herramientas
+
+    - name: Resolver URL
+      id: remota
+      uses: actions/github-script@v7
+      env:
+        PREVIEW_URL: ${{ inputs.preview-url }}
+        WAIT_FOR_VERCEL: ${{ inputs.wait-for-vercel }}
+        WAIT_TIMEOUT_MINUTES: ${{ inputs.wait-timeout-minutes }}
+        VERCEL_PROJECT: ${{ inputs.vercel-project }}
+        VERCEL_BYPASS: ${{ inputs.vercel-bypass }}
+      with:
+        script: |
+          const { main } = await import(`${process.env.BURGUERA_SCRIPTS}/resolve-url.mjs`);
+          await main({ github, context });
+
+    - name: Proyecto
+      id: proyecto
+      uses: $/.github/actions/preparar-proyecto
+      with:
+        working-directory: ${{ inputs.working-directory }}
+        node-version: ${{ inputs.node-version }}
+        package-manager: ${{ inputs.package-manager }}
+        install: ${{ inputs.install == 'true' || steps.remota.outputs.needs-local == 'true' }}
+        install-command: ${{ inputs.install-command }}
+        build-command: ${{ inputs.build-command }}
+        tools: web
+
+    - name: Build local
+      if: steps.remota.outputs.needs-local == 'true' && steps.proyecto.outputs.build-command != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COMANDO: ${{ steps.proyecto.outputs.build-command }}
+        BURGUERA_ENV: ${{ inputs.build-env }}
+      run: node "$BURGUERA_SCRIPTS/run-with-env.mjs" "$COMANDO"
+
+    - name: Servir build local
+      id: local
+      if: steps.remota.outputs.needs-local == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        START_COMMAND: ${{ inputs.start-command }}
+        OUTPUT_DIR: ${{ inputs.output-dir }}
+        PORT: ${{ inputs.port }}
+        EXEC_PREFIX: ${{ steps.proyecto.outputs.exec-prefix }}
+        PACKAGE_MANAGER: ${{ steps.proyecto.outputs.package-manager }}
+        BURGUERA_ENV: ${{ inputs.build-env }}
+      run: node "$BURGUERA_SCRIPTS/run-with-env.mjs" 'node "$BURGUERA_SCRIPTS/serve-local.mjs"'

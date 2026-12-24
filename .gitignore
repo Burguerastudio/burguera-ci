@@ -1,0 +1,35 @@
+# Dependencias y artefactos
+node_modules/
+dist/
+build/
+out/
+coverage/
+.next/
+.astro/
+.vercel/
+playwright-report/
+test-results/
+.lighthouseci/
+report/
+*.log
+*.tsbuildinfo
+
+# Nunca secretos en un repo público
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
+
+# Informes de flota: llevan nombres de repos privados
+*fleet-report*
+informe*.md
+informe*.json
+
+# Sistema y editores
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json

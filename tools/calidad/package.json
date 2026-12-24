@@ -1,0 +1,11 @@
+{
+  "name": "burguera-ci-calidad",
+  "private": true,
+  "description": "Herramientas fijadas para complejidad (ESLint) y duplicación (jscpd).",
+  "dependencies": {
+    "eslint": "10.17.0",
+    "jscpd": "5.4.4",
+    "typescript": "^5.9.0",
+    "typescript-eslint": "8.77.0"
+  }
+}

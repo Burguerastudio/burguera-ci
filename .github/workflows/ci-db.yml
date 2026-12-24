@@ -1,0 +1,68 @@
+# Puerta de base de datos: migraciones destructivas y ROW LEVEL SECURITY.
+# La lógica está en scripts/check-migrations.mjs de este repo, sin dependencias. "$/" lo trae
+# en el mismo commit que este workflow, sin hacer checkout dentro del repo llamador.
+name: ci-db
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Carpeta del proyecto.
+        type: string
+        default: "."
+      migrations-paths:
+        description: Carpetas separadas por espacios o comas. Vacío, detecta prisma/migrations, supabase/migrations, drizzle y migrations.
+        type: string
+        default: ""
+      base-ref:
+        description: Rama o commit con el que comparar. Vacío, la base del PR o el commit anterior al push.
+        type: string
+        default: ""
+      allow-destructive-marker:
+        description: Marcador que, en un comentario SQL del archivo, aprueba sus operaciones destructivas.
+        type: string
+        default: burguera:destructive-approved
+      require-rls:
+        description: auto (si se detecta Supabase, tablas del esquema public), true (toda tabla nueva) o false.
+        type: string
+        default: auto
+      rls-schemas:
+        description: Esquemas expuestos en los que se exige RLS.
+        type: string
+        default: public
+
+permissions:
+  contents: read
+
+jobs:
+  db-migrations-and-rls:
+    name: db-migrations-and-rls
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: $/.github/actions/herramientas
+
+      - name: Migraciones y RLS
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          RUTAS: ${{ inputs.migrations-paths }}
+          BASE_INPUT: ${{ inputs.base-ref }}
+          BASE_PR: ${{ github.event.pull_request.base.sha }}
+          ANTES: ${{ github.event.before }}
+          POR_DEFECTO: ${{ github.event.repository.default_branch }}
+          MARCADOR: ${{ inputs.allow-destructive-marker }}
+          REQUIRE_RLS: ${{ inputs.require-rls }}
+          ESQUEMAS: ${{ inputs.rls-schemas }}
+        run: |
+          base="${BASE_INPUT:-${BASE_PR:-$ANTES}}"
+          # Ejecución manual: se compara con la rama principal.
+          if [ -z "$base" ]; then base="origin/$POR_DEFECTO"; fi
+          # Una rama escrita por su nombre solo existe como origin/rama en el checkout.
+          if [ -n "$BASE_INPUT" ] && git rev-parse -q --verify "origin/$BASE_INPUT^{commit}" >/dev/null; then base="origin/$BASE_INPUT"; fi
+          node "$BURGUERA_SCRIPTS/check-migrations.mjs" --base="$base" --paths="$RUTAS" \
+            --marker="$MARCADOR" --require-rls="$REQUIRE_RLS" --schemas="$ESQUEMAS"

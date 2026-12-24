@@ -1,0 +1,10 @@
+{
+  "name": "burguera-ci-web",
+  "private": true,
+  "description": "Herramientas fijadas para Lighthouse CI y servidor estático.",
+  "dependencies": {
+    "@lhci/cli": "0.18.0",
+    "puppeteer-core": "^24.0.0",
+    "serve": "14.2.8"
+  }
+}

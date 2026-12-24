@@ -1,0 +1,6 @@
+# actionlint 1.7.12 todavía no conoce "$/", la referencia oficial de GitHub a una acción del propio repo
+# en el commit que se está ejecutando. Solo se silencia ese aviso.
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - 'specifying action "\$/\.github/actions/[a-z-]+" in invalid format'
