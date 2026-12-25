@@ -208,12 +208,12 @@ jobs:
           gitleaks="$RUNNER_TEMP/bin/gitleaks"
           estado=0
           echo "Archivos actuales:"
-          "$gitleaks" dir . -v --redact --no-banner || estado=1
+          "$gitleaks" dir . -v --redact --no-banner --no-color || estado=1
           # Además, los commits de este cambio: un secreto añadido y borrado sigue en el historial.
           base="${BASE_PR:-$ANTES}"
           if [ -n "$base" ] && git cat-file -e "${base}^{commit}" 2>/dev/null; then
             echo "Commits del cambio:"
-            "$gitleaks" git . --log-opts="${base}..HEAD" -v --redact --no-banner || estado=1
+            "$gitleaks" git . --log-opts="${base}..HEAD" -v --redact --no-banner --no-color || estado=1
           fi
           if [ "$estado" -ne 0 ]; then
             echo "::error::gitleaks ha encontrado posibles secretos. Si son reales, rótalos: borrar el commit no basta."
