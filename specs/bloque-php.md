@@ -1,6 +1,6 @@
 # Spec: bloque PHP en Hostinger
 
-Estado: en curso. Workflow: `.github/workflows/ci-php.yml`. Plantilla: `templates/caller-php.yml`.
+Estado: implementado, pendiente de la primera pasada del self-test en GitHub. Workflow: `.github/workflows/ci-php.yml`. Plantilla: `templates/caller-php.yml`.
 
 ## Problema
 
@@ -46,6 +46,7 @@ Un workflow reutilizable con tres jobs independientes: `php-lint`, `php-tests` y
 | Criterio | Cómo se comprueba |
 | --- | --- |
 | `examples/php-minima` pasa los tres jobs | Job `php` del self-test |
+| Un repo sin tests ni URL avisa y no falla si se permite | Job `php-sin-nada` del self-test |
 | Un error de sintaxis y uno de estilo hacen fallar el lint | Job `php-fallos` del self-test, con PHP y PHP_CodeSniffer reales (`tests/php-real.test.mjs`) |
 | El usuario de la base crea y borra bases, con nombres de variable propios | Test de integración del ejemplo, con `--fail-on-skipped` |
 | La autenticación básica llega a los tests y no sale en el log | Job `php` del self-test, con credenciales de ejemplo, y `tests/php.test.mjs` |
