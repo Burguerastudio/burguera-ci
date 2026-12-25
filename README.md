@@ -339,6 +339,10 @@ Las credenciales solo entran por secretos y se enmascaran en el log, también en
 
 `start-command` sirve el proyecto dentro del propio job, con PHP instalado, y prueba esa copia en vez de la URL remota. No instala Composer ni levanta la base de datos; si hace falta, el propio comando puede empezar por `composer install`. Se escribe en el log: no pongas claves dentro.
 
+## Herramientas en todos los jobs
+
+La acción `.github/actions/herramientas`, que usan los workflows para preparar cada job, deja en el PATH [ripgrep](https://github.com/BurntSushi/ripgrep) 16.0.0 (`rg`, con PCRE2), porque la imagen del runner no lo trae y hay lints de repos que lo necesitan. Como gitleaks, lychee y PHP_CodeSniffer, se descarga con `scripts/install-tool.sh`, con versión y SHA-256 fijados. Solo hay versión para Linux x86_64: en otra arquitectura el job falla y lo dice.
+
 ## De dónde salen los scripts
 
 Los workflows usan `$/.github/actions/...`, la referencia de GitHub al propio repo del workflow en el commit que se está ejecutando. Así workflow y scripts van siempre a la par, y no se copia nada dentro del repo llamador.
