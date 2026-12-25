@@ -1,4 +1,4 @@
-# Prueba los workflows reutilizables de este repo contra examples/web-minima.
+# Prueba los workflows reutilizables de este repo contra examples/web-minima y examples/php-minima.
 name: self-test
 
 on:
@@ -58,3 +58,47 @@ jobs:
     uses: ./.github/workflows/ci-db.yml
     with:
       working-directory: examples/web-minima
+
+  php:
+    uses: ./.github/workflows/ci-php.yml
+    with:
+      working-directory: examples/php-minima
+      lint-directory: examples/php-minima
+      tests-args: --fail-on-skipped # si la base no llega a los tests, que se note
+      database: true
+      database-host-var: EJEMPLO_DB_HOST
+      database-port-var: EJEMPLO_DB_PUERTO
+      database-user-var: EJEMPLO_DB_USUARIO
+      database-password-var: EJEMPLO_DB_CLAVE
+      playwright-config: examples/php-minima/playwright.config.js
+      # Hace de staging cerrado, dentro del propio job. Las credenciales son de mentira.
+      start-command: EJEMPLO_USUARIO=visita-de-ejemplo EJEMPLO_CLAVE=clave-de-ejemplo php -S "localhost:$PORT" -t public
+    secrets:
+      E2E_HTTP_USER: visita-de-ejemplo
+      E2E_HTTP_PASSWORD: clave-de-ejemplo
+
+  # Un repo que todavía no tiene tests ni URL: con los permisos explícitos, avisa y no falla.
+  php-sin-nada:
+    uses: ./.github/workflows/ci-php.yml
+    with:
+      working-directory: examples/web-minima
+      run-lint: false
+      allow-missing-tests: true
+      allow-missing-url: true
+
+  # Lo contrario: un error de sintaxis o de estilo tiene que hacer caer el check. Un job que llama a un
+  # workflow no admite continue-on-error, así que se prueban los mismos scripts con PHP y PHP_CodeSniffer reales.
+  php-fallos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/preparar-php
+      - name: Los fallos hacen fallar
+        env:
+          EXIGIR_PHP: "true"
+        run: |
+          bash scripts/install-tool.sh phpcs "$RUNNER_TEMP/bin"
+          PATH="$RUNNER_TEMP/bin:$PATH" node --test tests/php-real.test.mjs

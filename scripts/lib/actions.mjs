@@ -18,6 +18,9 @@ export const error = (m, p) => anotar('error', m, p);
 export const warning = (m, p) => anotar('warning', m, p);
 export const notice = (m, p) => anotar('notice', m, p);
 
+// Tapa un valor en todo lo que el job escriba después. Fuera de GitHub no hace nada: escribirlo sería enseñarlo.
+export const mascara = (v) => { if (process.env.GITHUB_ACTIONS === 'true') console.log(`::add-mask::${escapar(v)}`); };
+
 // Escribe salidas del paso. Un salto de línea en un valor podría colar otra salida, así que se rechaza.
 export function setOutputs(valores) {
   for (const [k, v] of Object.entries(valores)) {

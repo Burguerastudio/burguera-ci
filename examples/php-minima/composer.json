@@ -1,0 +1,16 @@
+{
+    "name": "burguerastudio/php-minima",
+    "description": "Proyecto PHP de ejemplo para probar ci-php",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.4",
+        "ext-pdo": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^13.5"
+    },
+    "autoload": { "psr-4": { "Ejemplo\\": "src/" } },
+    "autoload-dev": { "psr-4": { "Ejemplo\\Pruebas\\": "tests/" } },
+    "config": { "platform": { "php": "8.4.1" }, "sort-packages": true }
+}

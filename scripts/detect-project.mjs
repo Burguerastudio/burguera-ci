@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { error, setOutputs, warning } from './lib/actions.mjs';
-import { allDeps, readPackage } from './lib/project.mjs';
+import { allDeps, dentroDelRepo, readPackage } from './lib/project.mjs';
 
 const LOCKS = [
   ['pnpm-lock.yaml', 'pnpm'],
@@ -51,8 +51,7 @@ function comandoLint(dir, pkg, g) {
 
 export function detectProject(o) {
   const root = resolve(o.root);
-  const dir = resolve(root, o.workingDirectory || '.');
-  if (relative(root, dir).startsWith('..') || !existsSync(dir)) throw new Error(`working-directory no existe dentro del repo: ${o.workingDirectory}`);
+  const dir = dentroDelRepo(root, o.workingDirectory, 'working-directory');
   const pedido = o.packageManager || 'auto';
   if (!['auto', 'npm', 'pnpm', 'yarn', 'bun'].includes(pedido)) throw new Error('package-manager debe ser auto, npm, pnpm, yarn o bun.');
 

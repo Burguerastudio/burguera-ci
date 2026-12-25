@@ -1,0 +1,27 @@
+# Copiar en .github/workflows/ci.yml de una web o app en PHP publicada en Hostinger.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  ci:
+    uses: Burguerastudio/burguera-ci/.github/workflows/ci-common.yml@main
+  php:
+    uses: Burguerastudio/burguera-ci/.github/workflows/ci-php.yml@main
+    with:
+      php-version: "8.4" # la misma que en Hostinger
+      working-directory: "." # carpeta de composer.json, phpunit.xml y la configuración de Playwright
+      database: false # true si hay tests de integración con MariaDB
+      base-url: ${{ vars.E2E_BASE_URL }} # staging o producción; si no puede verse, usa el secreto
+    secrets: # todos opcionales: los que no existan llegan vacíos
+      E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+      E2E_HTTP_USER: ${{ secrets.E2E_HTTP_USER }}
+      E2E_HTTP_PASSWORD: ${{ secrets.E2E_HTTP_PASSWORD }}
+      E2E_LOGIN_USER: ${{ secrets.E2E_LOGIN_USER }}
+      E2E_LOGIN_PASSWORD: ${{ secrets.E2E_LOGIN_PASSWORD }}

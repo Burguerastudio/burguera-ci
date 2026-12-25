@@ -1,0 +1,391 @@
+# Puertas para webs y apps en PHP publicadas en Hostinger: sintaxis y estilo, PHPUnit y tests E2E de
+# Playwright contra una URL de staging o de producción.
+# Se llama así:  uses: Burguerastudio/burguera-ci/.github/workflows/ci-php.yml@main
+name: ci-php
+
+on:
+  workflow_call:
+    inputs:
+      php-version:
+        description: Versión de PHP. La misma que en el hosting.
+        type: string
+        default: "8.4"
+      php-extensions:
+        description: Extensiones de PHP separadas por comas.
+        type: string
+        default: mbstring, intl, gd, pdo_mysql
+      working-directory:
+        description: Carpeta de composer.json y phpunit.xml.
+        type: string
+        default: "."
+      run-lint:
+        description: Revisar sintaxis y estilo.
+        type: boolean
+        default: true
+      lint-directory:
+        description: Carpeta en la que se revisan sintaxis y estilo.
+        type: string
+        default: "."
+      run-phpcs:
+        description: Revisar el estilo. Si es false, solo se revisa la sintaxis.
+        type: boolean
+        default: true
+      phpcs-standard:
+        description: Estándar de PHP_CodeSniffer si el repo no tiene su propia configuración.
+        type: string
+        default: PSR12
+      phpcs-exclude:
+        description: Patrones de PHP_CodeSniffer que no se revisan, separados por comas (por ejemplo */heredado/*).
+        type: string
+        default: ""
+      phpcs-fail-on-warnings:
+        description: Fallar también con los avisos de estilo.
+        type: boolean
+        default: false
+      phpcs-command:
+        description: Sustituye a PHP_CodeSniffer. Se ejecuta en working-directory, después de composer install.
+        type: string
+        default: ""
+      run-tests:
+        description: Ejecutar los tests de PHP.
+        type: boolean
+        default: true
+      tests-command:
+        description: Sustituye a vendor/bin/phpunit.
+        type: string
+        default: ""
+      tests-args:
+        description: Argumentos extra para el comando de tests.
+        type: string
+        default: ""
+      allow-missing-tests:
+        description: Avisar, en vez de fallar, si no hay tests de PHP.
+        type: boolean
+        default: false
+      database:
+        description: Levantar una base de datos vacía para los tests de integración.
+        type: boolean
+        default: false
+      database-image:
+        description: Imagen de MariaDB o MySQL.
+        type: string
+        default: mariadb:11.4
+      database-name:
+        description: Base que se crea vacía.
+        type: string
+        default: pruebas
+      database-user:
+        description: Usuario de pruebas. Puede crear y borrar bases.
+        type: string
+        default: pruebas
+      database-password:
+        description: Clave de pruebas de la base del job. Nunca una clave real.
+        type: string
+        default: pruebas
+      database-host-var:
+        description: Variable de entorno en la que los tests leen el host.
+        type: string
+        default: DB_HOST
+      database-port-var:
+        description: Variable de entorno en la que los tests leen el puerto.
+        type: string
+        default: DB_PORT
+      database-user-var:
+        description: Variable de entorno en la que los tests leen el usuario.
+        type: string
+        default: DB_USER
+      database-password-var:
+        description: Variable de entorno en la que los tests leen la clave.
+        type: string
+        default: DB_PASSWORD
+      database-name-var:
+        description: Variable de entorno en la que los tests leen el nombre de la base.
+        type: string
+        default: DB_NAME
+      run-e2e:
+        description: Ejecutar los tests de Playwright.
+        type: boolean
+        default: true
+      base-url:
+        description: URL de staging o de producción que se prueba. Tiene prioridad sobre el secreto E2E_BASE_URL.
+        type: string
+        default: ""
+      allow-missing-url:
+        description: Avisar, en vez de fallar, si no hay URL.
+        type: boolean
+        default: false
+      start-command:
+        description: Comando que sirve el proyecto dentro del propio job (recibe PORT). Sustituye a la URL remota.
+        type: string
+        default: ""
+      port:
+        description: Puerto del servidor que arranca start-command.
+        type: number
+        default: 4173
+      node-version:
+        description: Versión de Node.
+        type: string
+        default: "22"
+      package-manager:
+        description: auto (según lockfile), npm, pnpm, yarn o bun.
+        type: string
+        default: auto
+      install-command:
+        description: Sustituye a la instalación de Node con lockfile congelado.
+        type: string
+        default: ""
+      playwright-config:
+        description: Archivo de configuración de Playwright, o su carpeta, desde la raíz del repo. Vacío, working-directory.
+        type: string
+        default: ""
+      playwright-args:
+        description: Argumentos extra para playwright test.
+        type: string
+        default: ""
+      playwright-browsers:
+        description: Navegadores que instalar (chromium, firefox, webkit), separados por espacios o comas.
+        type: string
+        default: chromium
+      allow-missing-playwright:
+        description: Avisar, en vez de fallar, si no hay configuración de Playwright.
+        type: boolean
+        default: false
+      upload-report:
+        description: Guardar el informe de Playwright. auto (solo si no hay secretos de E2E), always o never.
+        type: string
+        default: auto
+    secrets:
+      E2E_BASE_URL:
+        description: URL de staging o de producción, si no puede verse en el log. Alternativa a base-url.
+        required: false
+      E2E_HTTP_USER:
+        description: Usuario de la autenticación básica del staging. Opcional.
+        required: false
+      E2E_HTTP_PASSWORD:
+        description: Clave de la autenticación básica del staging. Opcional.
+        required: false
+      E2E_LOGIN_USER:
+        description: Usuario de prueba con el que los tests inician sesión. Opcional.
+        required: false
+      E2E_LOGIN_PASSWORD:
+        description: Clave del usuario de prueba. Opcional.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  php-lint:
+    name: php-lint
+    if: ${{ inputs.run-lint }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Preparar PHP
+        id: php
+        uses: $/.github/actions/preparar-php
+        with:
+          php-version: ${{ inputs.php-version }}
+          extensions: ${{ inputs.php-extensions }}
+          working-directory: ${{ inputs.working-directory }}
+          install: ${{ inputs.run-phpcs && inputs.phpcs-command != '' }}
+
+      - name: Sintaxis (php -l)
+        env:
+          CARPETA: ${{ inputs.lint-directory }}
+        run: node "$BURGUERA_SCRIPTS/check-php-syntax.mjs" "$CARPETA"
+
+      - name: Estilo (PHP_CodeSniffer)
+        if: ${{ !cancelled() && steps.php.outcome == 'success' && inputs.run-phpcs && inputs.phpcs-command == '' }}
+        env:
+          CARPETA: ${{ inputs.lint-directory }}
+          ESTANDAR: ${{ inputs.phpcs-standard }}
+          EXCLUIR: ${{ inputs.phpcs-exclude }}
+          AVISOS_FALLAN: ${{ inputs.phpcs-fail-on-warnings }}
+        run: |
+          bash "$BURGUERA_SCRIPTS/install-tool.sh" phpcs "$RUNNER_TEMP/bin"
+          PATH="$RUNNER_TEMP/bin:$PATH" node "$BURGUERA_SCRIPTS/run-phpcs.mjs" "$CARPETA"
+
+      - name: Estilo (comando propio)
+        if: ${{ !cancelled() && steps.php.outcome == 'success' && inputs.run-phpcs && inputs.phpcs-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMANDO: ${{ inputs.phpcs-command }}
+        run: |
+          echo "$COMANDO"
+          bash -eo pipefail -c "$COMANDO"
+
+  php-tests:
+    name: php-tests
+    if: ${{ inputs.run-tests }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      base:
+        # Con la imagen vacía, GitHub no arranca el servicio.
+        image: ${{ inputs.database && inputs.database-image || '' }}
+        env:
+          # Clave local de un contenedor vacío que desaparece con el job. Cada imagen lee la suya.
+          MARIADB_ROOT_PASSWORD: raiz-local
+          MYSQL_ROOT_PASSWORD: raiz-local
+        ports:
+          - 3306:3306
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/herramientas
+
+      - name: Detectar tests
+        id: detectar
+        env:
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+          TESTS_COMMAND: ${{ inputs.tests-command }}
+          PERMITIR_SIN_TESTS: ${{ inputs.allow-missing-tests }}
+        run: node "$BURGUERA_SCRIPTS/detect-php.mjs"
+
+      - name: Preparar PHP
+        if: ${{ steps.detectar.outputs.tests-command != '' }}
+        uses: $/.github/actions/preparar-php
+        with:
+          php-version: ${{ inputs.php-version }}
+          extensions: ${{ inputs.php-extensions }}
+          working-directory: ${{ inputs.working-directory }}
+          install: ${{ steps.detectar.outputs.composer }}
+
+      - name: Base de datos
+        if: ${{ steps.detectar.outputs.tests-command != '' && inputs.database }}
+        env:
+          BASE_RAIZ_CLAVE: raiz-local
+          BASE_NOMBRE: ${{ inputs.database-name }}
+          BASE_USUARIO: ${{ inputs.database-user }}
+          BASE_CLAVE: ${{ inputs.database-password }}
+          VAR_HOST: ${{ inputs.database-host-var }}
+          VAR_PUERTO: ${{ inputs.database-port-var }}
+          VAR_USUARIO: ${{ inputs.database-user-var }}
+          VAR_CLAVE: ${{ inputs.database-password-var }}
+          VAR_NOMBRE: ${{ inputs.database-name-var }}
+        run: php "$BURGUERA_SCRIPTS/prepare-database.php"
+
+      - name: Tests
+        if: ${{ steps.detectar.outputs.tests-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          CI: "true"
+          COMANDO: ${{ steps.detectar.outputs.tests-command }}
+          ARGS: ${{ inputs.tests-args }}
+        run: |
+          # tests-args lo escribe el repo llamador y admite comillas, por eso pasa por la shell.
+          echo "$COMANDO $ARGS"
+          bash -eo pipefail -c "$COMANDO $ARGS"
+
+  e2e-playwright:
+    name: e2e-playwright
+    if: ${{ inputs.run-e2e }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/herramientas
+
+      - name: Buscar configuración de Playwright
+        id: config
+        env:
+          PLAYWRIGHT_CONFIG: ${{ inputs.playwright-config }}
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+          PERMITIR_SIN_CONFIG: ${{ inputs.allow-missing-playwright }}
+        run: node "$BURGUERA_SCRIPTS/detect-playwright.mjs"
+
+      - name: Preparar PHP
+        if: ${{ steps.config.outputs.found == 'true' && inputs.start-command != '' }}
+        uses: $/.github/actions/preparar-php
+        with:
+          php-version: ${{ inputs.php-version }}
+          extensions: ${{ inputs.php-extensions }}
+
+      - name: Servir en el propio job
+        id: local
+        if: ${{ steps.config.outputs.found == 'true' && inputs.start-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          START_COMMAND: ${{ inputs.start-command }}
+          PORT: ${{ inputs.port }}
+        run: node "$BURGUERA_SCRIPTS/serve-local.mjs"
+
+      - name: Resolver URL
+        id: url
+        if: ${{ steps.config.outputs.found == 'true' }}
+        env:
+          URL_INPUT: ${{ steps.local.outputs.url || inputs.base-url }}
+          URL_SECRETA: ${{ secrets.E2E_BASE_URL }}
+          PERMITIR_SIN_URL: ${{ inputs.allow-missing-url }}
+          E2E_HTTP_USER: ${{ secrets.E2E_HTTP_USER }}
+          E2E_HTTP_PASSWORD: ${{ secrets.E2E_HTTP_PASSWORD }}
+          E2E_LOGIN_USER: ${{ secrets.E2E_LOGIN_USER }}
+          E2E_LOGIN_PASSWORD: ${{ secrets.E2E_LOGIN_PASSWORD }}
+        run: node "$BURGUERA_SCRIPTS/resolve-e2e.mjs"
+
+      - name: Preparar proyecto
+        id: proyecto
+        if: ${{ steps.url.outputs.url != '' }}
+        uses: $/.github/actions/preparar-proyecto
+        with:
+          working-directory: ${{ steps.config.outputs.directory }}
+          node-version: ${{ inputs.node-version }}
+          package-manager: ${{ inputs.package-manager }}
+          install-command: ${{ inputs.install-command }}
+
+      - name: Navegadores
+        if: ${{ steps.url.outputs.url != '' }}
+        timeout-minutes: 15
+        working-directory: ${{ steps.config.outputs.directory }}
+        env:
+          EXEC: ${{ steps.proyecto.outputs.exec-prefix }}
+          NAVEGADORES: ${{ inputs.playwright-browsers }}
+        run: |
+          # Igual que en ci-web: Chromium no necesita los paquetes de apt, que a veces tardan mucho.
+          deps="--with-deps"
+          if [ "$NAVEGADORES" = "chromium" ]; then deps=""; fi
+          read -r -a orden <<< "$EXEC playwright install $deps ${NAVEGADORES//,/ }"
+          "${orden[@]}"
+
+      - name: Playwright
+        id: playwright
+        if: ${{ steps.url.outputs.url != '' }}
+        working-directory: ${{ steps.config.outputs.directory }}
+        env:
+          CI: "true"
+          EXEC: ${{ steps.proyecto.outputs.exec-prefix }}
+          CONFIG: ${{ steps.config.outputs.config }}
+          ARGS: ${{ inputs.playwright-args }}
+          PLAYWRIGHT_BASE_URL: ${{ steps.url.outputs.url }}
+          BASE_URL: ${{ steps.url.outputs.url }}
+          PLAYWRIGHT_HTML_OPEN: never
+          E2E_HTTP_USER: ${{ secrets.E2E_HTTP_USER }}
+          E2E_HTTP_PASSWORD: ${{ secrets.E2E_HTTP_PASSWORD }}
+          E2E_LOGIN_USER: ${{ secrets.E2E_LOGIN_USER }}
+          E2E_LOGIN_PASSWORD: ${{ secrets.E2E_LOGIN_PASSWORD }}
+        run: |
+          echo "Probando $PLAYWRIGHT_BASE_URL"
+          # playwright-args lo escribe el repo llamador y admite comillas, por eso pasa por la shell.
+          bash -eo pipefail -c "$EXEC playwright test --config \"\$CONFIG\" --reporter=list,html $ARGS"
+
+      # Las trazas llevan cabeceras y campos rellenados, y GitHub no enmascara los artefactos.
+      - name: Guardar informe de Playwright
+        if: ${{ !cancelled() && steps.playwright.outcome != 'skipped' && (inputs.upload-report == 'always' || (inputs.upload-report == 'auto' && steps.url.outputs.secretos == 'false')) }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-php
+          path: |
+            ${{ steps.config.outputs.directory }}/playwright-report
+            ${{ steps.config.outputs.directory }}/test-results
+          if-no-files-found: ignore
+          retention-days: 14
