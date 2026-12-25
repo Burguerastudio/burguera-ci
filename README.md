@@ -81,6 +81,7 @@ Permisos: `contents: read`. Secreto opcional: `BUILD_ENV`, variables para el bui
 | `fail-on-missing-typecheck` | boolean | `false` | Fallar (en vez de avisar) si no hay tsconfig ni script de tipos. |
 | `fail-on-missing-lint` | boolean | `false` | Fallar (en vez de avisar) si no hay script lint. |
 | `max-complexity` | number | `15` | Complejidad ciclomática máxima por función. |
+| `complexity-baseline` | string | vacío | Ruta a un JSON con las funciones heredadas que pasan del máximo, relativa a working-directory. Vacío, sin línea base. |
 | `duplication-threshold` | number | `10` | Porcentaje máximo de líneas duplicadas. |
 | `duplication-paths` | string | vacío | Carpetas a medir. Vacío, las habituales que existan (src, app, lib...) o toda la carpeta. |
 | `duplication-ignore` | string | vacío | Patrones glob extra a ignorar, separados por comas. |
@@ -94,10 +95,48 @@ Cómo se comporta:
 - **Instalación:** según el lockfile (pnpm, yarn, npm o bun), siempre con el lockfile congelado. En un monorepo lo busca hacia la raíz. Si hay dependencias y no hay lockfile, falla.
 - **Tipos:** usa el script `typecheck` si existe. Si solo hay `tsconfig.json`, ejecuta `tsc --noEmit --strict`, o `astro check` si está instalado. Con `references` usa `tsc -b`, que no admite `--strict`: ahí avisa si falta. **Si no hay ni tsconfig ni script, avisa y no falla**, salvo con `fail-on-missing-typecheck: true`.
 - **Lint:** script `lint`, o ESLint o Biome si hay configuración. **Si no hay nada, avisa y no falla**, salvo con `fail-on-missing-lint: true`.
-- **Complejidad:** se mide en todos los repos, tengan ESLint o no, con la regla `complexity` de un ESLint propio (`tools/calidad`). No añade dependencias al repo ni depende de su configuración. Una excepción se escribe en el código: `// eslint-disable-next-line complexity -- motivo`. Mide archivos JavaScript y TypeScript; no entra en el código de dentro de `.astro`, `.vue` o `.svelte`.
+- **Complejidad:** se mide en todos los repos, tengan ESLint o no, con la regla `complexity` de un ESLint propio (`tools/calidad`). No añade dependencias al repo ni depende de su configuración. Una excepción se escribe en el código: `// eslint-disable-next-line complexity -- motivo`; con línea base no vale (ver debajo). Mide archivos JavaScript y TypeScript; no entra en el código de dentro de `.astro`, `.vue` o `.svelte`.
 - **Semgrep:** cualquier hallazgo bloquea. Por defecto se excluye la regla que exige fijar las actions por SHA, porque aquí se fijan por versión mayor. Para activarla, pasa `semgrep-exclude-rules: " "`.
 - **Secretos:** gitleaks revisa los archivos actuales y los commits del cambio, no todo el historial antiguo. Se usa el binario oficial con SHA-256 comprobado. Cada hallazgo sale con archivo, línea y commit, y con el secreto oculto.
 - **Duplicación:** falla si el porcentaje de líneas duplicadas supera el umbral.
+
+### Línea base de complejidad
+
+Para repos con funciones heredadas por encima del máximo. Es un JSON versionado con esas funciones y su valor: el máximo sigue igual para todo lo demás y la lista solo puede bajar. Reglas completas en `specs/complexity-baseline.md`.
+
+```json
+{
+  "max": 15,
+  "funciones": {
+    "src/lib/pedidos.ts": {
+      "Arrow function": [38, 27],
+      "Async function 'guardar'": [116]
+    }
+  }
+}
+```
+
+**Generarla**, una sola vez, desde una copia local de burguera-ci y con los archivos del repo ya en git:
+
+```bash
+npm ci --prefix ../burguera-ci/tools/calidad
+MAX_COMPLEXITY=15 ESCRIBIR_LINEA_BASE=complexity-baseline.json node ../burguera-ci/scripts/check-complexity.mjs .
+```
+
+Súbela y actívala en el workflow, en el mismo PR:
+
+```yaml
+    with:
+      complexity-baseline: complexity-baseline.json
+```
+
+La ruta y las claves son relativas a la carpeta medida (`working-directory`).
+
+- **Falla** si una función por encima del máximo no está en la lista (también si se ha renombrado o movido de archivo), si una de la lista sube, o si el PR añade funciones a la lista o le sube valores.
+- **Avisa** si una función de la lista baja o deja de pasar del máximo.
+- **Los `eslint-disable` de `complexity` no cuentan:** esas funciones entran en la lista al generarla y, después, uno nuevo no salva a nadie.
+
+**Recortarla:** cuando salga el aviso, vuelve a ejecutar el comando de generar y sube el resultado. Si alguna función ha subido o hay una nueva, el comando también la apunta, pero la CI no lo acepta.
 
 ## ci-web.yml
 
