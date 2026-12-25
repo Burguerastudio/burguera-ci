@@ -1,5 +1,7 @@
 # Dependencias y artefactos
 node_modules/
+vendor/
+.phpunit.cache/
 dist/
 build/
 out/
