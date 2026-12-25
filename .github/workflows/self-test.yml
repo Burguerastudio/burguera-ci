@@ -26,6 +26,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: ESLint para los tests de complejidad
+        run: npm ci --prefix tools/calidad --ignore-scripts --no-audit --no-fund --loglevel=error
       - name: Tests de los scripts
         run: node --test tests/*.test.mjs
       - name: Sintaxis de shell

@@ -50,6 +50,10 @@ on:
         description: Complejidad ciclomática máxima por función.
         type: number
         default: 15
+      complexity-baseline:
+        description: Ruta a un JSON con las funciones heredadas que pasan del máximo, relativa a working-directory. Vacío, sin línea base.
+        type: string
+        default: ""
       duplication-threshold:
         description: Porcentaje máximo de líneas duplicadas.
         type: number
@@ -97,6 +101,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # Con línea base hace falta también el commit anterior (HEAD^1). Sin ella, 1, el valor por defecto.
+          fetch-depth: ${{ inputs.complexity-baseline != '' && 2 || 1 }}
           persist-credentials: false
 
       - name: Preparar proyecto
@@ -150,6 +156,10 @@ jobs:
         env:
           CARPETA: ${{ inputs.working-directory }}
           MAX_COMPLEXITY: ${{ inputs.max-complexity }}
+          # En un PR, HEAD es el commit de fusión y HEAD^1 la punta de la rama base. En un push, el commit
+          # anterior. El script solo lo mira si hay línea base.
+          LINEA_BASE: ${{ inputs.complexity-baseline }}
+          COMPARAR_CON: HEAD^1
         run: node "$BURGUERA_SCRIPTS/check-complexity.mjs" "$CARPETA"
 
       - name: Build
