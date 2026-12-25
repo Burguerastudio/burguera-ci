@@ -21,7 +21,7 @@ export function detectPhp({ root = '.', workingDirectory, testsCommand, allowMis
     if (paquetes.length) throw new Error('composer.json pide paquetes pero no hay composer.lock en el repo: la instalación no sería reproducible. Sube el lockfile.');
   }
 
-  // Sin --fail-on-empty-test-suite, un --testsuite mal escrito no ejecuta nada y sale en verde.
+  // Hasta PHPUnit 12, un filtro mal escrito no ejecuta ningún test y sale en verde si no se pide lo contrario.
   const comando = testsCommand || (PHPUNIT.some(hay) ? 'php vendor/bin/phpunit --fail-on-empty-test-suite' : '');
   if (!comando && !allowMissing) {
     throw new Error('No hay phpunit.xml ni phpunit.xml.dist en el directorio de trabajo. Añade tests, indica tests-command o usa allow-missing-tests: true mientras se escriben.');
