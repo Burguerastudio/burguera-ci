@@ -85,3 +85,23 @@ test('estilo: un estándar que no existe no se confunde con un fallo de estilo',
   assert.equal(r.status, 1);
   assert.match(r.log, /no ha podido ejecutarse/);
 });
+
+const preparar = (env) => {
+  const ruta = fileURLToPath(new URL('../scripts/prepare-database.php', import.meta.url));
+  const r = spawnSync('php', [ruta], { encoding: 'utf8', env: { PATH: process.env.PATH, BASE_ESPERA: '1', BASE_PUERTO: '1', BASE_USUARIO: 'u', BASE_CLAVE: 'c', BASE_NOMBRE: 'pruebas', ...env } });
+  return { status: r.status, log: r.stdout + r.stderr };
+};
+
+test('base de datos: un nombre de base o de variable raro se rechaza antes de conectar', conPhp, () => {
+  for (const env of [{ BASE_NOMBRE: 'a`b' }, { VAR_HOST: 'A B' }, { VAR_CLAVE: 'X\nY' }, { BASE_CLAVE: 'a\nPATH=/x' }]) {
+    const r = preparar(env);
+    assert.equal(r.status, 1, r.log);
+    assert.match(r.log, /^::error::.*database-/m);
+  }
+});
+
+test('base de datos: si no arranca, lo dice', conPhp, () => {
+  const r = preparar({});
+  assert.equal(r.status, 1, r.log);
+  assert.match(r.log, /^::error::La base de datos no responde/m);
+});
