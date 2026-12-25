@@ -1,5 +1,5 @@
 name: Herramientas de burguera-ci
-description: Publica en BURGUERA_SCRIPTS la ruta de los scripts, en el mismo commit que el workflow, y opcionalmente instala un paquete de tools/.
+description: Publica en BURGUERA_SCRIPTS la ruta de los scripts, en el mismo commit que el workflow, deja rg (ripgrep) en el PATH y opcionalmente instala un paquete de tools/.
 inputs:
   paquete:
     description: Carpeta de tools/ que instalar (calidad o web). Vacío, ninguna.
@@ -14,6 +14,13 @@ runs:
       run: |
         raiz="$(cd "$RUTA/../../.." && pwd)"
         echo "BURGUERA_SCRIPTS=$raiz/scripts" >> "$GITHUB_ENV"
+        # La imagen del runner no trae rg. Va en una carpeta propia y delante en el PATH, para que mande la
+        # versión fijada. La acción puede ejecutarse dos veces en un job: solo se descarga la primera.
+        carpeta_rg="$RUNNER_TEMP/burguera-ripgrep"
+        if [ ! -x "$carpeta_rg/rg" ]; then
+          bash "$raiz/scripts/install-tool.sh" ripgrep "$carpeta_rg"
+        fi
+        echo "$carpeta_rg" >> "$GITHUB_PATH"
         # --ignore-scripts: ninguna de estas herramientas necesita ejecutar código al instalarse.
         if [ -n "$PAQUETE" ]; then
           npm ci --prefix "$raiz/tools/$PAQUETE" --ignore-scripts --no-audit --no-fund --loglevel=error
