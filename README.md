@@ -96,7 +96,7 @@ Cómo se comporta:
 - **Lint:** script `lint`, o ESLint o Biome si hay configuración. **Si no hay nada, avisa y no falla**, salvo con `fail-on-missing-lint: true`.
 - **Complejidad:** se mide en todos los repos, tengan ESLint o no, con la regla `complexity` de un ESLint propio (`tools/calidad`). No añade dependencias al repo ni depende de su configuración. Una excepción se escribe en el código: `// eslint-disable-next-line complexity -- motivo`. Mide archivos JavaScript y TypeScript; no entra en el código de dentro de `.astro`, `.vue` o `.svelte`.
 - **Semgrep:** cualquier hallazgo bloquea. Por defecto se excluye la regla que exige fijar las actions por SHA, porque aquí se fijan por versión mayor. Para activarla, pasa `semgrep-exclude-rules: " "`.
-- **Secretos:** gitleaks revisa los archivos actuales y los commits del cambio, no todo el historial antiguo. Se usa el binario oficial con SHA-256 comprobado.
+- **Secretos:** gitleaks revisa los archivos actuales y los commits del cambio, no todo el historial antiguo. Se usa el binario oficial con SHA-256 comprobado. Cada hallazgo sale con archivo, línea y commit, y con el secreto oculto.
 - **Duplicación:** falla si el porcentaje de líneas duplicadas supera el umbral.
 
 ## ci-web.yml
