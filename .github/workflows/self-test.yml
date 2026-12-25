@@ -41,6 +41,28 @@ jobs:
           cp templates/caller-*.yml .github/workflows/
           "$RUNNER_TEMP/actionlint" -color .github/workflows/caller-*.yml
 
+  # La acción herramientas, llamada dos veces como hace preparar-proyecto, deja rg fijado en el PATH.
+  ripgrep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/herramientas
+      - uses: $/.github/actions/herramientas
+      - name: rg responde con la versión fijada
+        shell: bash
+        run: |
+          ruta="$(command -v rg)"
+          [ "$ruta" = "$RUNNER_TEMP/burguera-ripgrep/rg" ] || { echo "::error::rg sale de $ruta"; exit 1; }
+          version="$(rg --version)"
+          echo "$version"
+          grep -q '^ripgrep 16\.0\.0 ' <<< "$version"
+          rg --pcre2 --version
+          printf 'uno\nprecio: 25 euros\n' > "$RUNNER_TEMP/muestra.txt"
+          [ "$(rg --pcre2 --only-matching '(?<=precio: )[0-9]+' "$RUNNER_TEMP/muestra.txt")" = "25" ]
+
   ci:
     uses: ./.github/workflows/ci-common.yml
     with:
