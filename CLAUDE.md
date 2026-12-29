@@ -25,14 +25,14 @@ Fuente: Burguerastudio/burguera-ci, templates/CLAUDE-anti-slop-block.md. No edit
 
 1. **Contexto antes de programar.** Lee la tarea del panel, las decisiones previas, este CLAUDE.md y los PR recientes. Si algo no cuadra, pregunta antes de escribir código.
 2. **Entrega siempre en PR.** CI en verde, preview en vivo y resumen de 3 líneas. Si hay interfaz, capturas revisadas en escritorio (1440x900) y móvil (390x844).
-3. **Revisión antes de darlo por listo.** QA comprueba el resultado contra el objetivo original, no contra el código. Si hay cambios visuales, también UX/UI.
+3. **Revisión antes de darlo por listo.** Una segunda sesión limpia de Claude Code (revisión D4) comprueba el resultado contra el objetivo original, no contra el código. Si hay cambios visuales, Claude Code compara además las capturas con las propuestas aprobadas guardadas en el repo.
 4. **Memoria de errores.** Cada corrección o fallo repetido se convierte en una regla breve en este CLAUDE.md.
 
 ### 5 barreras anti-slop
 
 1. **Puertas automáticas que bloquean en CI:** TypeScript estricto, complejidad, Semgrep, auditoría de dependencias, secretos y duplicación. Una puerta en rojo se arregla, no se salta ni se relaja.
-2. **Quien programa no se valida solo:** los tests críticos de Playwright los escribe o revisa QA. Cada bugfix lleva su test de regresión.
-3. **Revisión independiente de seguridad y mantenibilidad:** revisión thermo-nuclear, Semgrep y agente Security.
+2. **Quien programa no se valida solo:** los tests críticos de Playwright los revisa la segunda sesión limpia de Claude Code (revisión D4). Cada bugfix lleva su test de regresión.
+3. **Revisión independiente de seguridad y mantenibilidad:** revisión thermo-nuclear, Semgrep y revisión D4.
 4. **Sin dependencias nuevas ni duplicación sin justificar en el PR.** Revisión de higiene cada quince días: ramas muertas, dependencias y código sin uso.
 5. **Tests E2E e integración reales antes que mocks,** y Sentry en producción.
 
@@ -48,7 +48,7 @@ Fuente: Burguerastudio/burguera-ci, templates/CLAUDE-anti-slop-block.md. No edit
    - Web: navegación, formularios y contacto, SEO básico, 404 y responsive.
    - App con base de datos: autenticación, permisos y RLS, CRUD principal y migraciones.
    - Producto o panel: flujos críticos de negocio.
-2. **Dev y QA separados en Playwright,** con casos negativos: datos inválidos, sin permisos y errores de red.
+2. **Programación y revisión separadas en Playwright,** con casos negativos: datos inválidos, sin permisos y errores de red.
 3. **Tests reales contra la preview de Vercel,** sin mocks que finjan que algo funciona.
 4. **Test de regresión obligatorio** por cada bug que se escape.
 
@@ -56,10 +56,10 @@ Fuente: Burguerastudio/burguera-ci, templates/CLAUDE-anti-slop-block.md. No edit
 
 | Rol | Conectores |
 | --- | --- |
-| Devs | Context7, Semgrep, Playwright, Sentry |
-| QA | Playwright, Jam |
-| Analista y CRO | PostHog, GA4, GSC |
-| Business Dev y SEO | Apollo, Firecrawl, Apify |
+| Claude Code (implementación) | Context7, Semgrep, Playwright, Sentry |
+| Claude Code (revisión D4) | Playwright, Jam |
+| SEO y Analítica | PostHog, GA4, GSC |
+| Captación y Ventas, y SEO y Analítica | Apollo, Firecrawl, Apify |
 | Apps propias | Resend |
 
 ### Bucle de mejora continua
